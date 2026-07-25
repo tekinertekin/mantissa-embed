@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mantissa-embed"
+version = "0.1.0"
+description = "CNN metric learning on the mantissa C engine: image embeddings for similarity, verification and retrieval"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Tekin Ertekin" }]
+dependencies = [
+    "numpy>=1.20",
+    # Trains a Conv2D/MaxPool2D/Flatten/Dense trunk with the same custom
+    # forward/backward loop the rest of the family uses, so it runs on the
+    # mantissa C engine (or the pure-numpy backend). mantissa-cnn transitively
+    # pulls in mantissa-nn and the mantissa-core engine. For the dev layout,
+    # `pip install -e ../cnn ../mantissa-nn ../mantissa` first.
+    "mantissa-cnn>=0.2.2",
+]
+
+[project.optional-dependencies]
+viz = ["matplotlib>=3.5"]
+dev = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/tekinertekin/mantissa-embed"
+Base = "https://github.com/tekinertekin/mantissa-cnn"
+Engine = "https://github.com/tekinertekin/mantissa"
+
+[tool.setuptools]
+packages = ["mantissa_embed"]
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    # numpy 2.x on Apple Accelerate emits spurious FPE RuntimeWarnings from the
+    # BLAS matmul kernel even on finite inputs (same issue documented across
+    # the family: mantissa-cnn / mantissa-autoencoder pyproject).
+    "ignore:.*encountered in matmul:RuntimeWarning",
+]
