@@ -10,7 +10,7 @@ class*; an embedder answers *how alike* — it maps each image to a point in a
 vector space where same-thing images land close together and different-thing
 images land far apart. That single geometry powers similarity search,
 verification ("are these two the same?") and retrieval ("show me the nearest
-matches"), for classes the model was never trained to name.
+matches").
 
 `mantissa-embed` trains that embedding with **metric learning** — the
 contrastive and triplet losses — on top of a
@@ -19,8 +19,8 @@ Conv2D / MaxPool2D / Flatten / Dense layers, its
 [mantissa](https://github.com/tekinertekin/mantissa) C-engine and pure-numpy
 backends, and its dataset loaders are reused, not reimplemented. This package
 adds only what metric learning needs on top of a classifier: the two losses,
-an `Embedder` that trains a trunk with them, and the four things embeddings buy
-you — `fit` / `embed` / `retrieve` / `verify`.
+an `Embedder` that trains a trunk with them, and what embeddings buy you —
+`embed` / `retrieve` / `verify`, with `recall_at_k` to score them.
 
 ## The mantissa family
 
@@ -47,10 +47,12 @@ embeddings *is* a measure of how similar they are — and it does that using onl
 the relation between examples ("these two are the same kind", "these two are
 not"), never a class *name*. Two consequences follow:
 
-- **It generalizes to classes it never trained on.** Because the loss only ever
-  says "closer" or "farther", a model trained on some identities produces useful
-  distances for identities it has never seen — the basis of face verification,
-  where you cannot retrain for every new person.
+- **It can be asked about classes it never trained on.** The loss only ever says
+  "closer" or "farther", so the distance exists for any pair of images — the
+  basis of face verification, where you cannot retrain for every new person.
+  How good it is there depends on how many classes training saw: FaceNet had
+  millions of identities. With seven digits it is worse than comparing raw
+  pixels; see [Results](#results).
 - **One embedding serves many tasks.** Compute it once per image, then:
   *verify* by thresholding a distance, *retrieve* by nearest-neighbour search,
   *cluster* by feeding the vectors to any clustering method.
@@ -83,20 +85,19 @@ family uses, with a metric loss where the classifier's softmax would be.
 pip install mantissa-embed
 ```
 
-Pulls in `mantissa-cnn >= 0.2.2` (and transitively `mantissa-nn` + the
-`mantissa-core` engine). For the demo's plots, `pip install mantissa-embed[viz]`.
+For the demo's plots, `pip install "mantissa-embed[viz]"`.
 
-From checkouts (works today, no PyPI needed): clone this repo, `cnn`,
-`mantissa-nn` and [mantissa](https://github.com/tekinertekin/mantissa) side by
-side, build the engine (`make dist` there), then here:
+From checkouts: clone [mantissa](https://github.com/tekinertekin/mantissa),
+[mantissa-nn](https://github.com/tekinertekin/mantissa-nn),
+[mantissa-cnn](https://github.com/tekinertekin/mantissa-cnn) and this repo side
+by side, then
 
 ```sh
-pip install -e ../mantissa -e ../mantissa-nn -e ../cnn && pip install -e ".[viz]"
+pip install ./mantissa ./mantissa-nn ./mantissa-cnn
+pip install -e "./mantissa-embed[viz]"
 ```
 
-mantissa-cnn finds the sibling engine checkout automatically, and its dataset
-loaders find a `data/` directory via `MANTISSA_CNN_DATA` (the demo points this
-at the sibling `cnn/data/` for you).
+Datasets are read from `./data`, or from the directory in `MANTISSA_CNN_DATA`.
 
 ## Quickstart
 
@@ -111,11 +112,13 @@ from mantissa_embed import Embedder, models
 
 Xtr, ytr, Xte, yte = datasets.subset("mnist", 6000, 2000, seed=0)
 
-emb = Embedder(models.small_cnn_embedder(embed_dim=16), loss="triplet")  # or "contrastive"
+emb = Embedder(models.small_cnn_embedder(embed_dim=16), loss="triplet",
+               negatives="semi-hard", normalize=True)
 emb.fit(Xtr, ytr, epochs=8, batch_size=64, lr=0.05, verbose=True)
 
 Z = emb.embed(Xte)                       # (2000, 16) embedding vectors
-idx, dist = emb.retrieve(Xte[0], Z, k=5) # 5 nearest test images to query 0
+idx, dist = emb.retrieve(Xte[0], Z, k=5, exclude=0)  # 5 nearest to image 0
+print(emb.recall_at_k(Z, yte, k=1))      # how often the nearest is the same digit
 same = emb.verify(Xte[0], Xte[1], threshold=1.0)   # same identity? (bool)
 ```
 
@@ -133,36 +136,59 @@ emb = Embedder(
 
 ## The API
 
-`Embedder(layers, loss="triplet"|"contrastive", margin=None, seed=0, backend="mantissa")`,
-then:
+`Embedder(layers, loss="triplet"|"contrastive", margin=None, seed=0,
+backend="mantissa", negatives="random"|"semi-hard", normalize=False)`, then:
 
 | method | does | returns |
 |---|---|---|
-| `fit(X, y, epochs, batch_size, lr, verbose)` | trains the trunk by metric learning; `y` only decides same/different | `self` (`history_["loss"]` per epoch) |
+| `fit(X, y, epochs, batch_size, lr, verbose, momentum)` | trains the trunk by metric learning; `y` only decides same/different | `self` (`history_["loss"]` per epoch) |
 | `embed(X)` | one forward pass, chunked | `(n, embed_dim)` embeddings |
-| `retrieve(query, gallery, k)` | k nearest gallery items in embedding space (numpy `argpartition`, no sklearn) | `(indices, distances)`, nearest-first |
+| `retrieve(query, gallery, k, exclude=None)` | k nearest gallery items in embedding space, exact; `exclude` skips one index per query, its own | `(indices, distances)`, nearest-first |
+| `recall_at_k(X, y, k)` | share of images with a same-class image among their k nearest | float |
 | `verify(a, b, threshold=None)` | embedding distance between `a` and `b`; with `threshold`, a boolean same/different | distance, or bool |
 
 `retrieve` and `verify` accept raw images **or** a pre-computed `(., embed_dim)`
 matrix, so a fixed gallery is embedded once and reused across queries.
 
-Deliberately minimal, like the rest of the family: NCHW float32 images, plain
-SGD, the two classic losses, plain Euclidean distances. No autograd graph, no
+`negatives="semi-hard"` picks, for each triplet, the nearest image of another
+class in the batch that is still farther than the positive (FaceNet, section
+3.2). Random negatives soon stop violating the margin and teach nothing. It
+needs `normalize=True`: with free lengths, some seeds mapped every image to the
+same point.
+
+Deliberately minimal, like the rest of the family: NCHW images (float32 or
+uint8), SGD with optional momentum, the two classic losses, plain Euclidean
+distances. No autograd graph, no
 optimizer zoo, no ANN index. The trunk's convolutions run in C on zero-copy
 float32 buffers; the losses are memory-bound reductions over embedding vectors
 and honestly stay in numpy (`mantissa_embed.losses`, importable and gradient-
-checked on their own). Layers allocate scratch once per batch shape and reuse
-it.
+checked on their own). Searching 60,000 embeddings for 2,000 queries adds about
+100 MiB; the distance table alone would be 500.
 
 ## Results
 
-A `small_cnn_embedder` (52,528 params, 16-D embedding) trained on a 6k-image
-MNIST subset with the triplet loss and the mantissa C engine (8 epochs, triplet
-loss **0.090 → 0.016**), then embedding the held-out 2k test set. Reproduce with
-`python examples/embeddings_demo.py`.
+`small_cnn_embedder` (52,528 parameters, 16-D embedding), 8 epochs on a 6000-image
+subset without three of the ten classes. **Recall@1**: for how many test images
+is the nearest other one of the same class? Mean and standard deviation of three
+runs, each holding out three different classes
+(`python examples/recall.py mnist`).
 
-The embedding separates the digits with no label ever entering the loss — colour
-is the true digit, shown only for the plot:
+| | MNIST, trained classes | MNIST, held-out | Fashion, trained classes | Fashion, held-out |
+|---|---|---|---|---|
+| raw pixels, no network | 0.939 ± 0.031 | **0.960 ± 0.019** | 0.800 ± 0.042 | **0.946 ± 0.003** |
+| triplet, random negatives | 0.939 ± 0.021 | 0.832 ± 0.075 | 0.768 ± 0.072 | 0.894 ± 0.009 |
+| triplet, semi-hard, normalized | **0.974 ± 0.012** | 0.871 ± 0.079 | **0.834 ± 0.061** | 0.909 ± 0.011 |
+| contrastive | 0.927 ± 0.014 | 0.797 ± 0.101 | 0.734 ± 0.053 | 0.848 ± 0.062 |
+
+- On classes it trained on, the embedding beats the raw pixels with semi-hard
+  negatives, and only then — while being 16 numbers instead of 784.
+- On classes it never saw, raw pixels win everywhere. Seven classes teach the
+  network what separates those seven, not what makes images alike in general.
+  (The held-out columns are an easier question, three classes instead of seven,
+  so compare down a column, not across.)
+
+The demo trains on all ten digits (`python examples/embeddings_demo.py`). Its
+test embeddings, projected to two dimensions:
 
 ![MNIST test embeddings, 2-D PCA, coloured by true digit — visible per-digit clusters](https://raw.githubusercontent.com/tekinertekin/mantissa-embed/main/assets/embedding_manifold.png)
 

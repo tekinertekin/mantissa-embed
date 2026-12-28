@@ -5,9 +5,7 @@ mantissa C engine, then produces the two figures a metric-learning package is
 judged by:
 
   assets/embedding_manifold.png  — a 2-D PCA scatter of the test embeddings,
-                                   coloured by true digit: clusters = the
-                                   embedding separates the classes it was never
-                                   told the names of.
+                                   coloured by true digit.
   assets/retrieval_gallery.png   — a few query digits, each with its k nearest
                                    neighbours in embedding space (green border
                                    = same digit, i.e. a correct retrieval).
@@ -54,7 +52,7 @@ def main():
     Xtr, ytr, Xte, yte = datasets.subset("mnist", n_train=6000, n_test=2000, seed=0)
 
     emb = Embedder(models.small_cnn_embedder(embed_dim=16), loss="triplet",
-                   seed=0)
+                   negatives="semi-hard", normalize=True, seed=0)
     print(emb.build(Xtr.shape[1:]).summary())
     emb.fit(Xtr, ytr, epochs=8, batch_size=64, lr=0.05, verbose=True)
     losses = emb.history_["loss"]
@@ -63,6 +61,7 @@ def main():
 
     Zte = emb.embed(Xte)
     print(f"embedded {len(Zte)} test images -> {Zte.shape}")
+    print(f"recall@1 on the test images: {emb.recall_at_k(Zte, yte):.3f}")
 
     assets = os.path.join(_here, os.pardir, "assets")
     os.makedirs(assets, exist_ok=True)
@@ -75,7 +74,7 @@ def main():
     cb = fig.colorbar(sc, ax=ax, ticks=range(10))
     cb.set_label("true digit")
     ax.set_title("mantissa-embed — MNIST test embeddings (2-D PCA)\n"
-                 "trained by triplet loss; colour is the label, never seen by the loss",
+                 "trained by triplet loss; colour is the true digit",
                  fontsize=10)
     ax.set_xticks([]); ax.set_yticks([])
     fig.tight_layout()
@@ -97,8 +96,7 @@ def main():
     fig2, axes = plt.subplots(len(q_pos), k + 1, figsize=(1.15 * (k + 1),
                                                           1.15 * len(q_pos)))
     for r, qi in enumerate(q_pos):
-        idx, dist = emb.retrieve(Xte[qi], Zte, k=k + 1)   # +1: skip the query itself
-        neigh = [j for j in idx if j != qi][:k]
+        neigh, _ = emb.retrieve(Xte[qi], Zte, k=k, exclude=qi)
         axes[r, 0].imshow(Xte[qi, 0], cmap="gray")
         axes[r, 0].set_ylabel(f"query {int(yte[qi])}", fontsize=9)
         axes[r, 0].set_xticks([]); axes[r, 0].set_yticks([])

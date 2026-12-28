@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mantissa-embed"
-version = "0.1.0"
+version = "0.2.0"
 description = "CNN metric learning on the mantissa C engine: image embeddings for similarity, verification and retrieval"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -14,10 +14,10 @@ dependencies = [
     "numpy>=1.20",
     # Trains a Conv2D/MaxPool2D/Flatten/Dense trunk with the same custom
     # forward/backward loop the rest of the family uses, so it runs on the
-    # mantissa C engine (or the pure-numpy backend). mantissa-cnn transitively
-    # pulls in mantissa-nn and the mantissa-core engine. For the dev layout,
-    # `pip install -e ../cnn ../mantissa-nn ../mantissa` first.
-    "mantissa-cnn>=0.2.2",
+    # mantissa C engine (or the pure-numpy backend). mantissa-cnn pulls in the
+    # mantissa-core engine.
+    "mantissa-nn>=0.2.0",
+    "mantissa-cnn>=0.3.0",
 ]
 
 [project.optional-dependencies]
