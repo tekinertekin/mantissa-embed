@@ -38,7 +38,7 @@ def main(name):
         new = np.isin(yte, unseen)
         scores["raw pixels"].append([recall_at_1(Xte[m], yte[m]) for m in (~new, new)])
         for label, setup in SETUPS.items():
-            emb = Embedder(models.small_cnn_embedder(embed_dim=16), seed=seed, **setup)
+            emb = Embedder(models.small_cnn_embedder(), seed=seed, **setup)
             emb.fit(Xtr[train], ytr[train], epochs=8, batch_size=64, lr=0.05)
             scores.setdefault(label, []).append(
                 [emb.recall_at_k(Xte[m], yte[m]) for m in (~new, new)])

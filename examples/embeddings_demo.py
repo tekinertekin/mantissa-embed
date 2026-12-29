@@ -51,7 +51,7 @@ def main():
     datasets.download("mnist")                       # idempotent
     Xtr, ytr, Xte, yte = datasets.subset("mnist", n_train=6000, n_test=2000, seed=0)
 
-    emb = Embedder(models.small_cnn_embedder(embed_dim=16), loss="triplet",
+    emb = Embedder(models.small_cnn_embedder(), loss="triplet",
                    negatives="semi-hard", normalize=True, seed=0)
     print(emb.build(Xtr.shape[1:]).summary())
     emb.fit(Xtr, ytr, epochs=8, batch_size=64, lr=0.05, verbose=True)

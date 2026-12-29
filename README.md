@@ -112,11 +112,11 @@ from mantissa_embed import Embedder, models
 
 Xtr, ytr, Xte, yte = datasets.subset("mnist", 6000, 2000, seed=0)
 
-emb = Embedder(models.small_cnn_embedder(embed_dim=16), loss="triplet",
+emb = Embedder(models.small_cnn_embedder(), loss="triplet",
                negatives="semi-hard", normalize=True)
 emb.fit(Xtr, ytr, epochs=8, batch_size=64, lr=0.05, verbose=True)
 
-Z = emb.embed(Xte)                       # (2000, 16) embedding vectors
+Z = emb.embed(Xte)                       # (2000, 128) embedding vectors
 idx, dist = emb.retrieve(Xte[0], Z, k=5, exclude=0)  # 5 nearest to image 0
 print(emb.recall_at_k(Z, yte, k=1))      # how often the nearest is the same digit
 same = emb.verify(Xte[0], Xte[1], threshold=1.0)   # same identity? (bool)
@@ -141,7 +141,7 @@ backend="mantissa", negatives="random"|"semi-hard", normalize=False)`, then:
 
 | method | does | returns |
 |---|---|---|
-| `fit(X, y, epochs, batch_size, lr, verbose, momentum)` | trains the trunk by metric learning; `y` only decides same/different | `self` (`history_["loss"]` per epoch) |
+| `fit(X, y, epochs, batch_size, lr, verbose, momentum, optimizer)` | trains the trunk by metric learning; `y` only decides same/different | `self` (`history_["loss"]` per epoch) |
 | `embed(X)` | one forward pass, chunked | `(n, embed_dim)` embeddings |
 | `retrieve(query, gallery, k, exclude=None)` | k nearest gallery items in embedding space, exact; `exclude` skips one index per query, its own | `(indices, distances)`, nearest-first |
 | `recall_at_k(X, y, k)` | share of images with a same-class image among their k nearest | float |
@@ -157,17 +157,16 @@ needs `normalize=True`: with free lengths, some seeds mapped every image to the
 same point.
 
 Deliberately minimal, like the rest of the family: NCHW images (float32 or
-uint8), SGD with optional momentum, the two classic losses, plain Euclidean
-distances. No autograd graph, no
-optimizer zoo, no ANN index. The trunk's convolutions run in C on zero-copy
+uint8), SGD with optional momentum or Adam, the two classic losses, plain
+Euclidean distances. No autograd graph, no ANN index. The trunk's convolutions run in C on zero-copy
 float32 buffers; the losses are memory-bound reductions over embedding vectors
 and honestly stay in numpy (`mantissa_embed.losses`, importable and gradient-
 checked on their own). Searching 60,000 embeddings for 2,000 queries adds about
-100 MiB; the distance table alone would be 500.
+75 MiB; the distance table alone would be 500.
 
 ## Results
 
-`small_cnn_embedder` (52,528 parameters, 16-D embedding), 8 epochs on a 6000-image
+`small_cnn_embedder` (101,728 parameters, 128-D embedding), 8 epochs on a 6000-image
 subset without three of the ten classes. **Recall@1**: for how many test images
 is the nearest other one of the same class? Mean and standard deviation of three
 runs, each holding out three different classes
@@ -175,17 +174,21 @@ runs, each holding out three different classes
 
 | | MNIST, trained classes | MNIST, held-out | Fashion, trained classes | Fashion, held-out |
 |---|---|---|---|---|
-| raw pixels, no network | 0.939 ± 0.031 | **0.960 ± 0.019** | 0.800 ± 0.042 | **0.946 ± 0.003** |
-| triplet, random negatives | 0.939 ± 0.021 | 0.832 ± 0.075 | 0.768 ± 0.072 | 0.894 ± 0.009 |
-| triplet, semi-hard, normalized | **0.974 ± 0.012** | 0.871 ± 0.079 | **0.834 ± 0.061** | 0.909 ± 0.011 |
-| contrastive | 0.927 ± 0.014 | 0.797 ± 0.101 | 0.734 ± 0.053 | 0.848 ± 0.062 |
+| raw pixels, no network | 0.939 ± 0.031 | 0.960 ± 0.019 | 0.800 ± 0.042 | 0.946 ± 0.003 |
+| triplet, random negatives | 0.958 ± 0.017 | 0.943 ± 0.032 | 0.789 ± 0.068 | 0.935 ± 0.012 |
+| triplet, semi-hard, normalized | **0.978 ± 0.010** | **0.961 ± 0.023** | **0.849 ± 0.055** | **0.951 ± 0.014** |
+| contrastive | 0.900 ± 0.043 | 0.905 ± 0.062 | 0.772 ± 0.070 | 0.939 ± 0.014 |
 
 - On classes it trained on, the embedding beats the raw pixels with semi-hard
-  negatives, and only then — while being 16 numbers instead of 784.
-- On classes it never saw, raw pixels win everywhere. Seven classes teach the
-  network what separates those seven, not what makes images alike in general.
-  (The held-out columns are an easier question, three classes instead of seven,
-  so compare down a column, not across.)
+  negatives, on both datasets, in 128 numbers instead of 784.
+- On classes it never saw, it only draws level with raw pixels: the differences
+  are smaller than the spread between runs. Seven classes teach the network what
+  separates those seven, not what makes images alike in general. (The held-out
+  columns are an easier question, three classes instead of seven, so compare down
+  a column, not across.)
+- The trunk used to have a hidden layer of 64 and an embedding of 16. That was
+  worse everywhere with triplets, and worst on unseen classes: 0.871 and 0.909
+  instead of 0.961 and 0.951.
 
 The demo trains on all ten digits (`python examples/embeddings_demo.py`). Its
 test embeddings, projected to two dimensions:

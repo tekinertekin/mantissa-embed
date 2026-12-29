@@ -4,7 +4,7 @@ mantissa-nn and mantissa-cnn.
 >>> from mantissa_embed import Embedder, models
 >>> from mantissa_cnn import datasets
 >>> Xtr, ytr, Xte, yte = datasets.subset("mnist", 4000, 1000, seed=0)
->>> emb = Embedder(models.small_cnn_embedder(embed_dim=16), loss="triplet")
+>>> emb = Embedder(models.small_cnn_embedder(), loss="triplet")
 >>> emb.fit(Xtr, ytr, epochs=5, batch_size=64, lr=0.05)
 >>> idx, dist = emb.retrieve(Xte[0], Xte[1:], k=5)   # 5 nearest neighbours
 >>> emb.recall_at_k(Xte, yte, k=1)

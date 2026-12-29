@@ -14,12 +14,14 @@ from mantissa_cnn import Conv2D, Dense, Flatten, MaxPool2D
 __all__ = ["small_cnn_embedder"]
 
 
-def small_cnn_embedder(in_shape=(1, 28, 28), embed_dim: int = 16, seed: int = 0):
+def small_cnn_embedder(in_shape=(1, 28, 28), embed_dim: int = 128, seed: int = 0):
     """A LeNet-shaped trunk mapping an image to an ``embed_dim`` vector.
 
-    Conv 8@3x3 -> pool -> Conv 16@3x3 -> pool -> Flatten -> Dense 64 ->
-    Dense(embed_dim). relu convolutions (He init), identity embedding head
-    (Glorot init) — the metric loss, not a softmax, sits on the head.
+    Conv 8@3x3 -> pool -> Conv 16@3x3 -> pool -> Flatten -> Dense(embed_dim).
+    relu convolutions (He init), identity embedding head (Glorot init) — the
+    metric loss, not a softmax, sits on the head. There is no hidden layer
+    between the two: it learned to throw away what the training classes do not
+    need, and classes it had never seen paid for that (see the README).
 
     ``in_shape`` is accepted for symmetry with the family's model factories and
     to document the intended input; the layers infer their shapes at build
@@ -33,6 +35,5 @@ def small_cnn_embedder(in_shape=(1, 28, 28), embed_dim: int = 16, seed: int = 0)
         Conv2D(16, 3, pad=1, act="relu"),
         MaxPool2D(2),
         Flatten(),
-        Dense(64, act="relu"),
         Dense(int(embed_dim), act="identity"),
     ]
