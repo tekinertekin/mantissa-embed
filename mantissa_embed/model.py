@@ -29,7 +29,8 @@ import numpy as np
 from mantissa_nn import _numpy_backend
 from mantissa_nn.batches import (as_samples, check_diverged, check_finite, gather,
                                  infer)
-from mantissa_nn.layers import forget_momentum, share_scratch
+from mantissa_nn.layers import share_scratch
+from mantissa_nn.optim import make_optimizer
 from mantissa_cnn._engine import cnn_engine   # CNN feature gate: the trunk uses Conv2D
 
 from .losses import (contrastive_loss_grad, l2_normalize, l2_normalize_grad,
@@ -182,12 +183,16 @@ class Embedder:
     # -- training -------------------------------------------------------------
 
     def fit(self, X, y, epochs: int = 10, batch_size: int = 32,
-            lr: float = 0.01, verbose: bool = False, momentum: float = 0.0):
+            lr: float = 0.01, verbose: bool = False, momentum: float = 0.0,
+            optimizer: str = "sgd"):
         """Train the embedding by metric learning on labeled images.
 
         Labels ``y`` are used only to sample same/different pairs (contrastive)
         or (anchor, positive, negative) triples (triplet) — one pair/triple per
         anchor per batch, sampled from the whole training set.
+
+        optimizer: "sgd", optionally with momentum, or "adam", which wants a
+        smaller lr: 0.001 to 0.003.
         """
         X = self._check(X, expect=self.in_shape_ if self._built else None)
         check_finite(X)
@@ -213,7 +218,7 @@ class Embedder:
         Xt, dZt = Xb[:tail], dZ[:tail]
         self.history_ = {"loss": []}
 
-        forget_momentum(layers)
+        opt = make_optimizer(optimizer, layers, lr, momentum)
         for epoch in range(int(epochs)):
             order = self._rng.permutation(n)
             loss_sum = 0.0
@@ -225,15 +230,14 @@ class Embedder:
 
                 for i in range(len(layers) - 1, -1, -1):
                     grad = layers[i].backward(grad, backend, need_dx=i > 0)
-                for layer in layers:           # after ALL grads: dX of layer i
-                    layer.step(backend, lr, momentum)    # needs its old params
+                opt.step(backend)      # after all gradients: dX needs the old weights
 
             check_diverged(loss_sum, layers, lr)
             self.history_["loss"].append(loss_sum / n)
             if verbose:
                 print(f"epoch {epoch + 1}/{epochs}  "
                       f"loss {self.history_['loss'][-1]:.6f}")
-        forget_momentum(layers)
+        opt.close()
         return self
 
     def _loss_grad(self, X, y, anchors, sampler, bx, dZ):
