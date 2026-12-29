@@ -93,7 +93,10 @@ def semi_hard_negatives(Za, Zp, ya):
     """
     t = len(ya)
     Z = np.concatenate([Za, Zp])
-    d2 = ((Za[:, None, :] - Z[None, :, :]) ** 2).sum(axis=2)          # (t, 2t)
+    # |a - z|^2 = |a|^2 + |z|^2 - 2 a.z, so that no (t, 2t, dim) array is needed
+    n2 = np.einsum("ij,ij->i", Z, Z)
+    with np.errstate(all="ignore"):          # numpy 2.0 on Accelerate: false alarms
+        d2 = n2[:t, None] + n2 - 2.0 * (Za @ Z.T)                     # (t, 2t)
     is_negative = ya[:, None] != np.concatenate([ya, ya])[None, :]
     d_ap = d2[np.arange(t), t + np.arange(t)][:, None]
 

@@ -16,6 +16,8 @@ measured, what did not work.
 - `small_cnn_embedder` lost its hidden layer of 64 and defaults to 128 numbers
   instead of 16. Recall@1 on classes it never saw goes from 0.871 to 0.961 on
   MNIST and from 0.909 to 0.951 on Fashion-MNIST (semi-hard triplets).
+- Choosing semi-hard negatives takes 1.2 ms instead of 20.6 for a batch of 512, and
+  32 MiB instead of 159: distances from a matrix product, not from every difference.
 - `recall_at_k`, and `retrieve(..., exclude=...)` for queries that come from the
   gallery.
 - `retrieve` works in blocks and in float64: 2000 queries against 60000 add
