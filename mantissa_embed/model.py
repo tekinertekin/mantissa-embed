@@ -37,7 +37,7 @@ from .losses import (contrastive_loss_grad, l2_normalize, l2_normalize_grad,
 __all__ = ["Embedder"]
 
 _DEFAULT_MARGIN = {"triplet": 0.2, "contrastive": 1.0}
-_MAX_BLOCK = 1 << 22        # distances held at once by retrieve(): 32 MiB
+_MAX_BLOCK = 1 << 20        # distances held at once by retrieve(): 8 MiB
 
 
 class _PairSampler:
@@ -322,7 +322,7 @@ class Embedder:
             d2 += np.einsum("ij,ij->i", q, q)[:, None]
             if exclude is not None:
                 d2[rows[:, 0], exclude[s:s + block]] = np.inf
-            near = np.argpartition(d2, k - 1, axis=1)[:, :k]
+            near = np.argpartition(d2, k - 1, axis=1)[:, :k].copy()
             exact = np.sqrt(((q[:, None, :] - G64[near]) ** 2).sum(axis=2))
             order = np.argsort(exact, axis=1, kind="stable")
             idx[s:s + block] = near[rows, order]
