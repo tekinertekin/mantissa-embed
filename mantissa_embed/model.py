@@ -318,7 +318,7 @@ class Embedder:
         g2 = np.einsum("ij,ij->i", G64, G64)
         idx = np.empty((len(Q), k), dtype=np.int64)
         dist = np.empty((len(Q), k), dtype=np.float32)
-        block = max(1, _MAX_BLOCK // len(G))
+        block = max(1, _MAX_BLOCK // max(len(G), k * self.embed_dim_))
         for s in range(0, len(Q), block):
             q = Q[s:s + block].astype(np.float64)
             rows = np.arange(len(q))[:, None]
