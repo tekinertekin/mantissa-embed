@@ -27,7 +27,8 @@ from __future__ import annotations
 import numpy as np
 
 from mantissa_nn import _numpy_backend
-from mantissa_nn.batches import as_samples, check_finite, gather, infer
+from mantissa_nn.batches import (as_samples, check_diverged, check_finite, gather,
+                                 infer)
 from mantissa_nn.layers import forget_momentum, share_scratch
 from mantissa_cnn._engine import cnn_engine   # CNN feature gate: the trunk uses Conv2D
 
@@ -227,6 +228,7 @@ class Embedder:
                 for layer in layers:           # after ALL grads: dX of layer i
                     layer.step(backend, lr, momentum)    # needs its old params
 
+            check_diverged(loss_sum, layers, lr)
             self.history_["loss"].append(loss_sum / n)
             if verbose:
                 print(f"epoch {epoch + 1}/{epochs}  "

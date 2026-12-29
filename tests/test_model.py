@@ -141,3 +141,9 @@ def test_backend_parity(kw):
             for k in ("mantissa", "numpy"))
     assert np.allclose(a.history_["loss"], b.history_["loss"], rtol=1e-3)
     assert np.allclose(a.embed(X), b.embed(X), atol=1e-3)
+
+
+def test_divergence_is_an_error():
+    X, y = patterns()
+    with np.errstate(all="ignore"), pytest.raises(ValueError, match="diverged"):
+        embedder(loss="contrastive").fit(X, y, epochs=5, lr=1e10)
