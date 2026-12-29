@@ -5,7 +5,7 @@ measured, what did not work.
 
 ---
 
-## v0.2.0 — unreleased
+## v0.2.0 (December 29, 2026)
 
 - An image could be drawn as its own positive, a triplet that teaches nothing.
   No longer. Runs with the same seed therefore differ from 0.1.0.
